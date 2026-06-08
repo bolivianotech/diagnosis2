@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Diagnóstico — Sistemas de Información II · UPDS 2025</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: { extend: {
+    colors: { ios: { blue:'#007AFF', green:'#34C759', red:'#FF3B30', orange:'#FF9500',
+                     purple:'#AF52DE', teal:'#5AC8FA', bg:'#F2F2F7', sep:'#E5E5EA', second:'#6C6C70' } },
+    fontFamily: { sans:['-apple-system','BlinkMacSystemFont','Segoe UI','system-ui','sans-serif'] }
+  }}
+}
+</script>
+<style>
+*{-webkit-tap-highlight-color:transparent}
+body{-webkit-font-smoothing:antialiased;background:#F2F2F7}
+.card{background:#fff;border-radius:18px;box-shadow:0 2px 8px rgba(0,0,0,.07),0 0 1px rgba(0,0,0,.06)}
+.opt{border:2px solid #E5E5EA;border-radius:13px;transition:all .16s ease;cursor:pointer;user-select:none}
+.opt:hover{border-color:#C6C6C8;background:#FAFAFA}
+.opt.sel{border-color:#007AFF;background:#EBF5FF}
+.opt.ok{border-color:#34C759!important;background:#E8F8EE!important}
+.opt.fail{border-color:#FF3B30!important;background:#FFF0EE!important}
+.opt.missed{border-color:#FF9500!important;background:#FFF5E6!important}
+.opt:active{transform:scale(.98)}
+.tf{border:2px solid #E5E5EA;border-radius:13px;cursor:pointer;transition:all .16s ease;user-select:none;padding:12px;text-align:center;font-weight:600}
+.tf.sel-true{border-color:#34C759;background:#E8F8EE;color:#1A7A34}
+.tf.sel-false{border-color:#FF3B30;background:#FFF0EE;color:#C0392B}
+.tf.ok{border-color:#34C759;background:#E8F8EE}
+.tf.fail{border-color:#FF3B30;background:#FFF0EE}
+.tf:active{transform:scale(.98)}
+.chip{cursor:pointer;user-select:none;border:2px solid #028090;color:#028090;background:#E6F7F9;border-radius:10px;padding:5px 14px;font-weight:600;font-size:.875rem;transition:all .15s ease;display:inline-block}
+.chip:hover{background:#CCF0F4}
+.chip.active{background:#028090;color:#fff;transform:scale(1.05);box-shadow:0 4px 12px rgba(2,128,144,.3)}
+.chip.used{opacity:.3;pointer-events:none}
+.blank{display:inline-flex;align-items:center;justify-content:center;min-width:148px;height:36px;border:2px dashed #C6C6C8;border-radius:10px;background:#F9F9FB;color:#6C6C70;font-size:.875rem;font-weight:600;cursor:pointer;vertical-align:middle;margin:0 3px;transition:all .15s ease}
+.blank:hover{border-color:#028090;background:#E6F7F9;color:#028090}
+.blank.ready{border-color:#028090;background:#E6F7F9;color:#015A64;border-style:solid}
+.blank.ok{border-color:#34C759;background:#E8F8EE;color:#1A7A34;border-style:solid}
+.blank.fail{border-color:#FF3B30;background:#FFF0EE;color:#C0392B;border-style:solid}
+.stab{border-radius:10px;padding:7px 14px;font-size:.78rem;font-weight:600;cursor:pointer;transition:all .15s ease;border:2px solid transparent;white-space:nowrap}
+.stab.active{color:#fff}
+.progress-track{background:#E5E5EA;border-radius:99px;height:6px}
+.progress-fill{background:#028090;border-radius:99px;height:6px;transition:width .5s cubic-bezier(.34,1.56,.64,1)}
+.section-in{animation:sIn .3s ease}
+@keyframes sIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.score-ring{animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.cb-box{width:20px;height:20px;border:2px solid #C6C6C8;border-radius:5px;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .15s ease}
+.cb-box.checked{background:#028090;border-color:#028090}
+.cb-box.ok-check{background:#34C759;border-color:#34C759}
+.cb-box.fail-check{background:#FF3B30;border-color:#FF3B30}
+.cb-box.missed-check{background:#FF9500;border-color:#FF9500}
+input[type=text],input[type=email],input[type=number]{outline:none;transition:border-color .15s ease}
+input[type=text]:focus,input[type=email]:focus,input[type=number]:focus{border-color:#028090}
+.insights-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.insight-card{border-radius:10px;padding:12px;font-size:.85rem;line-height:1.5;border-left:4px solid;background:#f9f9fb}
+.insight-card.high{border-left-color:#FF3B30;background:#FFF0EE}
+.insight-card.high .ic-title{color:#C0392B;font-weight:700}
+.insight-card.high .ic-text{color:#6D2826;font-size:.8rem}
+.insight-card.medium{border-left-color:#FF9500;background:#FFF5E6}
+.insight-card.medium .ic-title{color:#C67000;font-weight:700}
+.insight-card.medium .ic-text{color:#6B3F00;font-size:.8rem}
+.insight-card.low{border-left-color:#34C759;background:#E8F8EE}
+.insight-card.low .ic-title{color:#1A7A34;font-weight:700}
+.insight-card.low .ic-text{color:#0D5722;font-size:.8rem}
+@media print{
+  body{background:#fff!important}
+  #app-shell,#intake-screen,#results-overlay,header,.sticky,.fixed,#bottom-nav{display:none!important}
+  #print-report{display:block!important}
+  .pr-section{page-break-before:auto}
+  .pr-q{page-break-inside:avoid;border:1px solid #e5e5ea;border-radius:10px;padding:12px;margin-bottom:10px}
+  .pr-opt{padding:5px 10px;border-radius:6px;margin-bottom:4px;font-size:.85rem}
+  .pr-ok{background:#E8F8EE;color:#1A7A34}
+  .pr-fail{background:#FFF0EE;color:#C0392B}
+  .pr-missed{background:#FFF5E6;color:#c07000}
+  .pr-neutral{color:#555}
+  .pr-just{background:#F5F5F5;border-radius:8px;padding:8px;font-size:.82rem;color:#444;margin-top:8px}
+}
+#print-report{display:none}
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- INTAKE SCREEN -->
+<div id="intake-screen" class="min-h-screen flex items-start justify-center py-10 px-4">
+  <div style="max-width:540px;width:100%">
+    <div class="text-center mb-6">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-3 shadow-lg" style="background:#028090">
+        <span class="text-3xl">🗄️</span>
+      </div>
+      <h1 class="text-2xl font-bold text-gray-900">Actividad de Diagnóstico</h1>
+      <p class="text-ios-second text-sm mt-1">Sistemas de Información II · 7mo Semestre · UPDS 2025</p>
+    </div>
+
+    <div class="card p-5 mb-4">
+      <div class="grid grid-cols-3 gap-3 text-center">
+        <div class="rounded-xl p-3" style="background:#E6F7F9">
+          <p class="text-xl font-bold" style="color:#028090">30</p>
+          <p class="text-xs text-ios-second mt-0.5">preguntas</p>
+        </div>
+        <div class="bg-orange-50 rounded-xl p-3">
+          <p class="text-xl font-bold text-orange-500">60</p>
+          <p class="text-xs text-ios-second mt-0.5">minutos</p>
+        </div>
+        <div class="bg-green-50 rounded-xl p-3">
+          <p class="text-xl font-bold text-ios-green">6</p>
+          <p class="text-xs text-ios-second mt-0.5">secciones</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-5 mb-4">
+      <div class="flex items-start gap-3">
+        <span class="text-2xl flex-shrink-0">🏪</span>
+        <div>
+          <p class="font-bold text-gray-800 text-sm mb-1">Caso Integrador: DistribuiMax S.R.L. — PYME Latinoamericana</p>
+          <p class="text-xs text-gray-600 leading-relaxed">Empresa distribuidora que gestiona ventas, inventario y facturación con procesos manuales y en hojas de cálculo. Necesita un Sistema de Información con UML y metodología Scrum. Las preguntas evalúan tu dominio de modelado, bases de datos relacionales, metodologías ágiles y soporte decisional.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-5 mb-4">
+      <h2 class="font-bold text-gray-800 mb-4">Datos del estudiante</h2>
+      <div class="space-y-3">
+        <div>
+          <label class="text-xs font-semibold text-ios-second uppercase tracking-wide block mb-1">Nombre completo *</label>
+          <input id="inp-nombre" type="text" placeholder="Ej. María Fernanda Quispe Mamani"
+            class="w-full border-2 border-ios-sep rounded-xl px-4 py-3 text-sm text-gray-800"
+            oninput="checkIntake()" onchange="checkIntake()"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-ios-second uppercase tracking-wide block mb-1">Código de estudiante *</label>
+          <input id="inp-codigo" type="text" placeholder="Ej. 2024-SIS-0078"
+            class="w-full border-2 border-ios-sep rounded-xl px-4 py-3 text-sm text-gray-800"
+            oninput="checkIntake()" onchange="checkIntake()"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-ios-second uppercase tracking-wide block mb-1">Correo institucional *</label>
+          <input id="inp-email" type="email" placeholder="codigo@upds.edu.bo"
+            class="w-full border-2 border-ios-sep rounded-xl px-4 py-3 text-sm text-gray-800"
+            oninput="checkIntake()" onchange="checkIntake()"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-ios-second uppercase tracking-wide block mb-1">Fecha y hora de inicio *</label>
+          <input id="inp-fecha" type="datetime-local"
+            class="w-full border-2 border-ios-sep rounded-xl px-4 py-3 text-sm text-gray-800 bg-white cursor-text"
+            oninput="checkIntake()" onchange="checkIntake()"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-5 mb-5">
+      <h2 class="font-bold text-gray-800 mb-3">Declaración de Integridad Académica</h2>
+      <div class="rounded-xl p-4 mb-4 text-xs leading-relaxed" style="background:#E6F7F9;border:1px solid #A3DDE3;color:#015A64">
+        <p class="font-bold mb-1">Propósito Educativo</p>
+        <p>Esta es una <strong>Actividad de Diagnóstico</strong> diseñada para evaluar tu nivel de conocimientos previos en Sistemas de Información II. Los resultados permiten personalizar la enseñanza. <strong>Tu honestidad es fundamental.</strong></p>
+      </div>
+      <label class="flex items-start gap-3 cursor-pointer">
+        <input id="inp-consent" type="checkbox" onchange="toggleConsent(this.checked)"
+          class="mt-0.5 w-5 h-5 flex-shrink-0 cursor-pointer" style="accent-color:#028090"/>
+        <p class="text-sm text-gray-700 leading-relaxed">
+          Declaro bajo mi honor que las respuestas son <strong>completamente propias</strong>, basadas exclusivamente en mis conocimientos actuales.
+        </p>
+      </label>
+    </div>
+
+    <button id="btn-start" type="button" disabled onclick="startExam()"
+      class="w-full py-4 rounded-2xl font-bold text-base bg-gray-200 text-gray-400 transition-all cursor-not-allowed">
+      Completar todos los campos para continuar
+    </button>
+    <p class="text-center text-xs text-ios-second mt-4 pb-6">
+      M.Sc. Jimmy Nataniel Requena Llorentty · Sistemas de Información II · UPDS 2025
+    </p>
+  </div>
+</div>
+
+<!-- EXAM SHELL -->
+<div id="app-shell" style="display:none">
+  <header class="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-ios-sep">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex-1 min-w-0">
+        <p class="text-xs text-ios-second font-medium" id="hd-student">—</p>
+        <h1 class="text-sm font-bold text-gray-900 truncate">Diagnóstico — Sistemas de Información II</h1>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="text-xs text-ios-second">Tiempo</p>
+        <p id="timer" class="text-lg font-bold text-gray-800 tabular-nums">60:00</p>
+      </div>
+    </div>
+    <div class="max-w-2xl mx-auto px-4 pb-3">
+      <div class="flex justify-between text-xs text-ios-second mb-1">
+        <span id="prog-label">Sección 1 de 6</span>
+        <span id="prog-pct">0 / 30</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progress-bar" style="width:0%"></div></div>
+    </div>
+  </header>
+
+  <div class="sticky top-[92px] z-40 bg-ios-bg/95 backdrop-blur-sm py-2 border-b border-ios-sep">
+    <div class="max-w-2xl mx-auto px-3 flex gap-2 overflow-x-auto pb-0.5" style="scrollbar-width:none">
+      <button class="stab" id="tab-0" onclick="goSection(0)">— 1</button>
+      <button class="stab" id="tab-1" onclick="goSection(1)">— 2</button>
+      <button class="stab" id="tab-2" onclick="goSection(2)">— 3</button>
+      <button class="stab" id="tab-3" onclick="goSection(3)">— 4</button>
+      <button class="stab" id="tab-4" onclick="goSection(4)">— 5</button>
+      <button class="stab" id="tab-5" onclick="goSection(5)">— 6</button>
+    </div>
+  </div>
+
+  <main class="max-w-2xl mx-auto px-4 py-5 pb-32" id="main-content"></main>
+
+  <div id="bottom-nav" class="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur-md border-t border-ios-sep z-50">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex gap-3">
+      <button id="btn-prev" onclick="prevSection()" class="flex-1 py-3 rounded-2xl font-semibold text-sm border-2 border-ios-sep text-ios-second hover:bg-gray-50 transition-all">← Anterior</button>
+      <button id="btn-next" onclick="nextSection()" class="flex-1 py-3 rounded-2xl font-semibold text-sm text-white hover:opacity-90 transition-all active:scale-95 shadow-md" style="background:#028090">Siguiente →</button>
+      <button id="btn-submit" onclick="confirmSubmit()" style="display:none" class="flex-1 py-3 rounded-2xl font-semibold text-sm bg-ios-green text-white hover:bg-green-600 transition-all active:scale-95 shadow-md shadow-green-200">✓ Entregar</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTS OVERLAY -->
+<div id="results-overlay" style="display:none" class="fixed inset-0 z-[100] bg-ios-bg overflow-y-auto">
+  <div class="max-w-2xl mx-auto px-4 py-8">
+    <div class="card p-7 text-center mb-4">
+      <p class="text-xs font-semibold tracking-widest text-ios-second uppercase mb-3">Resultado Final</p>
+      <div class="score-ring w-36 h-36 rounded-full mx-auto mb-4 flex flex-col items-center justify-center border-8" id="score-ring">
+        <span class="text-4xl font-bold" id="score-num">--</span>
+        <span class="text-sm text-ios-second">/30</span>
+      </div>
+      <p class="text-2xl font-bold mb-1" id="score-label">--</p>
+      <p class="text-ios-second text-sm mb-3" id="score-sub">--</p>
+      <div class="bg-gray-50 rounded-xl p-3 grid grid-cols-3 gap-2 text-sm">
+        <div><p class="text-xs text-ios-second">Estudiante</p><p class="font-semibold text-gray-800 truncate" id="res-nombre">--</p></div>
+        <div><p class="text-xs text-ios-second">Codigo</p><p class="font-semibold text-gray-800" id="res-codigo">--</p></div>
+        <div><p class="text-xs text-ios-second">Calificación</p><p class="font-semibold" id="res-grade">--</p></div>
+      </div>
+    </div>
+
+    <div class="card p-5 mb-4">
+      <h2 class="font-bold text-gray-800 mb-3">Resultado por sección</h2>
+      <div id="breakdown" class="space-y-3"></div>
+    </div>
+
+    <div class="card p-5 mb-4">
+      <h2 class="font-bold text-gray-800 mb-3">Análisis de Tendencias — Enfoque Personalizado</h2>
+      <p class="text-xs text-ios-second mb-4">Basado en tus respuestas, aquí están las áreas donde enfocaremos tu aprendizaje en SIS-0321:</p>
+      <div id="insights-container" class="insights-grid"></div>
+      <div class="mt-4 p-3 rounded-lg text-xs" style="background:#E6F7F9;color:#015A64">
+        <p class="font-semibold mb-1">Próximas acciones:</p>
+        <p>Tu profesor utilizará este análisis para personalizar las clases de Sistemas de Información II y asignar recursos específicos para reforzar UML, Scrum y diseño de BD donde más lo necesitas.</p>
+      </div>
+    </div>
+
+    <button onclick="downloadPDF()" class="w-full py-4 rounded-2xl text-white font-bold text-sm mb-4 hover:opacity-90 transition-all active:scale-95 shadow-md" style="background:#028090">
+      Descargar retroalimentación PDF
+    </button>
+
+    <div class="card p-5 border-2 border-green-300 bg-green-50 mb-4">
+      <div class="flex gap-3 items-start">
+        <span class="text-2xl flex-shrink-0">✓</span>
+        <div>
+          <p class="font-bold text-green-800 text-sm mb-2">¡Diagnóstico completado!</p>
+          <p class="text-xs text-green-700 leading-relaxed">Tu actividad de diagnóstico se ha registrado correctamente. Los resultados ayudarán a personalizar tu experiencia de aprendizaje en Sistemas de Información II — SIS-0321.</p>
+          <p class="text-xs text-green-600 font-semibold mt-2">Descarga tu retroalimentación como referencia para el semestre.</p>
+        </div>
+      </div>
+    </div>
+
+    <p class="text-center text-xs text-ios-second pb-4">
+      M.Sc. Jimmy Nataniel Requena Llorentty · Sistemas de Información II · UPDS 2025
+    </p>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// BANCO DE PREGUNTAS — SIS-0321 SISTEMAS DE INFORMACIÓN II
+// Caso integrador: DistribuiMax S.R.L. — PYME Latinoamericana
+// =====================================================================
+const SECTIONS = [
+
+// ─────────────────────────────────────────────────────────────────────
+// SECCIÓN 1: MODELADO UML — DIAGRAMAS ESTRUCTURALES
+// ─────────────────────────────────────────────────────────────────────
+{ id:0, title:'Modelado UML Estructural', icon:'📐', color:'teal', type:'multiple',
+  desc:'Clases · Objetos · Componentes · Despliegue · Paquetes — aplicados al caso DistribuiMax',
+  questions:[
+    { text:'En el diagrama de clases UML de DistribuiMax, el gerente necesita que el sistema muestre los pedidos de cada cliente. ¿Qué tipo de relación UML representa correctamente que "un Cliente realiza uno o muchos Pedidos"?',
+      opts:['Herencia (generalización): el Pedido extiende al Cliente porque lo contiene','Asociación con multiplicidad 1 a 1..* : un Cliente se relaciona con uno o más Pedidos','Dependencia: el Pedido depende del Cliente solo para compilar el módulo'],
+      correct:1, just:'La asociación con multiplicidad es la relación correcta: un objeto Cliente se relaciona con uno o múltiples objetos Pedido. La herencia sería para "es un tipo de". La dependencia indica uso temporal. En UML se escribe 1 — 1..* entre las clases.' },
+    { text:'El arquitecto del sistema DistribuiMax quiere mostrar cómo están instalados los servidores, la base de datos y los clientes web. ¿Qué diagrama UML se usa para este propósito?',
+      opts:['Diagrama de Clases: muestra la arquitectura de objetos del sistema en tiempo de diseño','Diagrama de Despliegue: muestra nodos físicos (servidores, dispositivos) y los artefactos software que contienen','Diagrama de Secuencia: muestra los mensajes entre objetos en orden cronológico'],
+      correct:1, just:'El Diagrama de Despliegue (Deployment Diagram) modela la infraestructura física: nodos (servidores, PCs, dispositivos) y los artefactos software desplegados en cada uno (.war, .jar, .exe). Es el diagrama UML para la vista de arquitectura física del sistema.' },
+    { text:'En el diagrama de clases de DistribuiMax, la clase Producto tiene los atributos idProducto, nombre y precio, y los métodos calcularIVA() y actualizarStock(). ¿Cómo se escribe correctamente el atributo precio con visibilidad privada en UML?',
+      opts:['+precio: double (visibilidad pública)', '-precio: double (visibilidad privada)', '#precio: double (visibilidad protegida)'],
+      correct:1, just:'En UML: - (menos) = privado (private), + (más) = público (public), # (numeral) = protegido (protected), ~ = paquete. La convención correcta para un atributo encapsulado es -precio: double, siguiendo el principio de ocultamiento de datos de la POO.' },
+    { text:'DistribuiMax tiene módulos de Ventas, Inventario, Facturación y Reportes. Para organizar estas agrupaciones lógicas en el modelo UML se usa el diagrama de:',
+      opts:['Diagrama de Paquetes: agrupa clases relacionadas en namespaces/módulos mostrando dependencias entre paquetes','Diagrama de Componentes: muestra los ejecutables y librerías del sistema instalados en el servidor','Diagrama de Casos de Uso: define las funcionalidades del sistema desde la perspectiva del usuario'],
+      correct:0, just:'El Diagrama de Paquetes organiza el modelo en grupos lógicos (como namespaces o capas arquitectónicas). Permite ver dependencias entre módulos: si Ventas depende de Inventario, aparece una flecha entre ambos paquetes.' },
+    { text:'Para modelar el estado de un Pedido en DistribuiMax (que puede estar en Borrador, Confirmado, Enviado o Entregado) y las transiciones entre estos estados, ¿qué diagrama UML es el más apropiado?',
+      opts:['Diagrama de Actividades: para modelar el flujo de trabajo con condiciones y swimlanes','Diagrama de Máquina de Estados: modela los estados posibles de un objeto y las transiciones entre ellos','Diagrama de Secuencia: muestra los mensajes entre objetos del sistema en orden temporal'],
+      correct:1, just:'El Diagrama de Máquina de Estados (State Machine) modela el ciclo de vida de un objeto: sus estados posibles (Borrador, Confirmado, Enviado, Entregado) y los eventos/transiciones que lo mueven de un estado a otro. Es ideal para objetos con comportamiento dependiente del estado.' }
+  ]
+},
+
+// ─────────────────────────────────────────────────────────────────────
+// SECCIÓN 2: MODELADO UML — DIAGRAMAS DE COMPORTAMIENTO
+// ─────────────────────────────────────────────────────────────────────
+{ id:1, title:'Modelado UML de Comportamiento', icon:'🔀', color:'purple', type:'multiselect',
+  desc:'Casos de Uso · Secuencia · Actividades · Comunicación — selecciona TODAS las correctas',
+  questions:[
+    { text:'¿Cuáles son elementos válidos de un Diagrama de Casos de Uso de DistribuiMax? Selecciona todos.',
+      opts:['Actores: Gerente, Empleado de ventas, Almacenero, Sistema Externo de facturación electrónica','Casos de uso: Registrar Venta, Consultar Stock, Emitir Factura, Generar Reporte de Ventas','Relaciones include: Registrar Venta <<include>> Verificar Stock (siempre se verifica el stock al registrar)','Los lenguajes de programación usados para implementar cada caso de uso (PHP, Python, Java)'],
+      correct:[0,1,2], just:'Los diagramas de casos de uso incluyen: actores (roles que interactúan con el sistema), casos de uso (funcionalidades del sistema) y relaciones (include, extend, generalización). Los lenguajes de programación son decisiones de implementación, no elementos del modelo de comportamiento UML.' },
+    { text:'En el Diagrama de Secuencia del proceso "Registrar Venta" en DistribuiMax, ¿cuáles elementos deben aparecer? Selecciona todos.',
+      opts:['Líneas de vida (lifelines) para: Empleado, InterfazVentas, ControladorVentas, BaseDatos','Mensajes sincrónicos mostrando el flujo: validar cliente → consultar stock → guardar pedido → confirmar','Barras de activación que muestran cuándo cada objeto está procesando un mensaje','El diagrama ER de la base de datos relacional del sistema'],
+      correct:[0,1,2], just:'El Diagrama de Secuencia muestra la interacción entre objetos en el tiempo: líneas de vida (objetos participantes), mensajes (llamadas síncronas/asíncronas) y barras de activación (período de ejecución). El diagrama ER es un artefacto de diseño de BD, no un elemento del diagrama de secuencia.' },
+    { text:'¿Cuáles son características correctas del Diagrama de Actividades en el flujo de "Proceso de Compra" de DistribuiMax? Selecciona todas.',
+      opts:['Swimlanes (carriles) que dividen las actividades por actor/área: Vendedor, Almacén, Contabilidad','Nodos de decisión (rombos) para condiciones: ¿Hay stock suficiente? → Sí / No','Nodos de inicio (círculo negro) y fin (círculo negro con borde) del flujo del proceso','Atributos de las clases del sistema como -precio: double o -stock: int'],
+      correct:[0,1,2], just:'El Diagrama de Actividades modela flujos de trabajo con: swimlanes (asignación a actores/áreas), nodos de decisión (bifurcaciones condicionales), nodos fork/join (paralelismo) y nodos de inicio/fin. Los atributos de clase son elementos del Diagrama de Clases, no de Actividades.' },
+    { text:'¿Cuáles afirmaciones sobre la relación <<extend>> en Casos de Uso son correctas? Selecciona todas.',
+      opts:['<<extend>> representa comportamiento opcional: el caso de uso extendido puede o no ejecutarse según una condición','Un ejemplo válido: "Generar Reporte" <<extend>> "Registrar Venta" (el reporte es opcional después de la venta)','<<extend>> es diferente de <<include>>: include es obligatorio, extend es condicional/opcional','<<extend>> y <<include>> son sinónimos y pueden usarse indistintamente en cualquier situación'],
+      correct:[0,1,2], just:'<<extend>> es condicional/opcional (se activa solo si se cumple una condición), mientras <<include>> es obligatorio (siempre se ejecuta). Son relaciones diferentes: include=siempre, extend=a veces. Usarlos indistintamente es un error conceptual frecuente en modelado UML.' },
+    { text:'¿Cuáles diagramas UML son clasificados como diagramas de comportamiento? Selecciona todos.',
+      opts:['Diagrama de Casos de Uso (funcionalidades desde perspectiva del usuario)','Diagrama de Secuencia (interacción temporal entre objetos)','Diagrama de Actividades (flujos de trabajo y procesos de negocio)','Diagrama de Clases (estructura estática: atributos, métodos y relaciones entre clases)'],
+      correct:[0,1,2], just:'Los diagramas de comportamiento UML 2.5 son: Casos de Uso, Secuencia, Comunicación, Actividades, Estados y Temporización. El Diagrama de Clases es estructural (modela la estructura estática del sistema). Distinguir comportamiento de estructura es fundamental en el modelado orientado a objetos.' }
+  ]
+},
+
+// ─────────────────────────────────────────────────────────────────────
+// SECCIÓN 3: BASES DE DATOS RELACIONALES Y NORMALIZACIÓN
+// ─────────────────────────────────────────────────────────────────────
+{ id:2, title:'Base de Datos Relacional', icon:'🗄️', color:'blue', type:'truefalse',
+  desc:'Normalización · Llaves · Integridad referencial · SQL · Diseño ER — caso DistribuiMax',
+  questions:[
+    { text:'En la tabla Pedidos de DistribuiMax, guardar el campo "nombre_cliente" directamente en la tabla Pedidos (junto con id_cliente) viola la Tercera Forma Normal (3FN) porque nombre_cliente depende del cliente, no del pedido.',
+      correct:true, just:'VERDADERO. La 3FN establece que no deben existir dependencias transitivas: ningún atributo no clave debe depender de otro atributo no clave. nombre_cliente depende de id_cliente (no de la PK id_pedido), por lo que debe estar en la tabla Clientes, no en Pedidos. Dejarlo en Pedidos genera redundancia y anomalías de actualización.' },
+    { text:'Una llave foránea (Foreign Key) puede contener valores que no existen en la tabla referenciada, ya que solo sirve para documentar la relación entre tablas sin obligar integridad de datos.',
+      correct:false, just:'FALSO. La llave foránea garantiza la integridad referencial: solo puede contener valores que existan en la PK de la tabla referenciada (o NULL si se permite). Si se intenta insertar un id_cliente que no existe en la tabla Clientes, el motor de BD (MySQL, PostgreSQL) rechaza la operación con error de FK violation.' },
+    { text:'En el diseño de DistribuiMax, la tabla Detalle_Pedido (id_pedido, id_producto, cantidad, precio_unitario) cumple la Primera Forma Normal (1FN) si cada celda contiene un único valor atómico y no hay grupos repetitivos.',
+      correct:true, just:'VERDADERO. La 1FN exige: valores atómicos (no dividibles) en cada celda, sin grupos repetitivos y sin filas duplicadas. La tabla Detalle_Pedido cumple esto: cada fila representa un producto específico dentro de un pedido, con valores simples. Guardar varios productos separados por coma en un campo violaría 1FN.' },
+    { text:'La normalización de una base de datos siempre mejora el rendimiento de las consultas SELECT, por lo que nunca es necesario aplicar técnicas de desnormalización en sistemas reales.',
+      correct:false, just:'FALSO. La normalización elimina redundancia y mejora integridad, pero puede requerir más JOINs y reducir rendimiento en sistemas de alta concurrencia. En Data Warehouses y sistemas de reportes (como los DSS de DistribuiMax), se aplica desnormalización controlada (tablas de hechos y dimensiones) para mejorar velocidad de consultas analíticas.' },
+    { text:'El comando SQL "SELECT p.nombre, SUM(dp.cantidad * dp.precio_unitario) AS total FROM Pedidos pe JOIN Detalle_Pedido dp ON pe.id = dp.id_pedido JOIN Productos p ON dp.id_producto = p.id GROUP BY p.nombre" calcula correctamente el total vendido por producto en DistribuiMax.',
+      correct:true, just:'VERDADERO. La consulta realiza dos JOINs para combinar Pedidos, Detalle_Pedido y Productos, luego agrupa por nombre de producto y suma el subtotal (cantidad × precio_unitario) de cada producto. Es exactamente el tipo de consulta SQL para informes de ventas que un DSS de DistribuiMax necesitaría.' }
+  ]
+},
+
+// ─────────────────────────────────────────────────────────────────────
+// SECCIÓN 4: MARCO SCRUM Y PROGRAMACIÓN ÁGIL
+// ─────────────────────────────────────────────────────────────────────
+{ id:3, title:'Marco Scrum y Metodología Ágil', icon:'🔄', color:'green', type:'multiselect',
+  desc:'Roles · Eventos · Artefactos · Sprints · Historias de Usuario — selecciona TODAS las correctas',
+  questions:[
+    { text:'¿Cuáles son los tres roles oficiales del Marco Scrum aplicados al proyecto DistribuiMax? Selecciona todos.',
+      opts:['Product Owner (PO): representa los intereses del negocio de DistribuiMax, prioriza el Product Backlog','Scrum Master (SM): facilita el proceso Scrum, elimina impedimentos, NO es el jefe del equipo de desarrollo','Development Team: equipo autoorganizado que desarrolla el incremento del software en cada sprint','Project Manager (PM): planifica y controla todas las actividades del equipo de manera directiva'],
+      correct:[0,1,2], just:'Scrum define exactamente tres roles: Product Owner (voz del negocio), Scrum Master (facilitador del proceso) y Development Team (constructores del producto). El Project Manager tradicional no existe en Scrum — sus responsabilidades se distribuyen entre los tres roles. Agregar un PM crea conflictos de autoridad con el Scrum Master.' },
+    { text:'¿Cuáles son los cinco eventos formales del Marco Scrum para el proyecto DistribuiMax? Selecciona todos.',
+      opts:['Sprint: contenedor de todos los demás eventos, período fijo de 1-4 semanas con un objetivo concreto','Sprint Planning: reunión para seleccionar ítems del Product Backlog y crear el Sprint Backlog','Daily Scrum: reunión diaria de máximo 15 minutos de sincronización del Development Team','Sprint Review: demostración del incremento al Product Owner y stakeholders de DistribuiMax','Sprint Retrospectiva: reflexión del equipo sobre el proceso para mejorar continuamente'],
+      correct:[0,1,2,3,4], just:'Los cinco eventos Scrum son: Sprint (el evento principal que contiene a todos), Sprint Planning, Daily Scrum, Sprint Review y Sprint Retrospective. Todos cinco son obligatorios en Scrum. Omitir cualquiera viola el marco y reduce la transparencia e inspección del proceso.' },
+    { text:'¿Cuáles afirmaciones sobre el Product Backlog de DistribuiMax son correctas? Selecciona todas.',
+      opts:['Es una lista priorizada y ordenada de todo lo que se necesita en el producto, mantenida por el Product Owner','Las Historias de Usuario son el formato recomendado: "Como [rol] quiero [funcionalidad] para [beneficio]"','El Product Backlog nunca se modifica una vez que comienza el primer Sprint del proyecto','Puede contener funcionalidades, mejoras técnicas, correcciones de bugs y trabajo de infraestructura'],
+      correct:[0,1,3], just:'El Product Backlog es dinámico y evoluciona durante todo el proyecto (Backlog Refinement/Grooming). No es estático. Contiene todo tipo de trabajo: HU, bugs, deuda técnica. Es propiedad del PO y se ordena por valor de negocio. Congelarlo sería contradictorio con la filosofía ágil de adaptación al cambio.' },
+    { text:'¿Cuáles son características correctas de una buena Historia de Usuario para DistribuiMax? Selecciona todas.',
+      opts:['Criterios de aceptación claros: "DADO que tengo stock suficiente, CUANDO registro la venta, ENTONCES el stock se descuenta automáticamente"','Cumple los criterios INVEST: Independiente, Negociable, Valiosa, Estimable, Small (pequeña), Testeable','Story Points para estimación relativa del esfuerzo usando Planning Poker o secuencia de Fibonacci','Una HU detalla exactamente cómo se debe implementar técnicamente la funcionalidad (lenguaje, frameworks, queries SQL)'],
+      correct:[0,1,2], just:'Una buena HU sigue INVEST y tiene criterios de aceptación (Given-When-Then o similar). Se estima en Story Points (esfuerzo relativo). NO especifica la implementación técnica — eso es responsabilidad del Development Team. La HU describe el QUÉ (necesidad del negocio), no el CÓMO (decisión técnica).' },
+    { text:'¿Cuáles son artefactos oficiales del Marco Scrum? Selecciona todos.',
+      opts:['Product Backlog: lista ordenada de todo el trabajo identificado para el producto DistribuiMax','Sprint Backlog: conjunto de HU seleccionadas para el sprint actual + plan de implementación','Incremento: suma de todos los ítems del Product Backlog completados durante el sprint, potencialmente entregable','Diagrama de Gantt: cronograma detallado con las fechas exactas de entrega de cada funcionalidad'],
+      correct:[0,1,2], just:'Los tres artefactos oficiales de Scrum son: Product Backlog, Sprint Backlog e Incremento. El Diagrama de Gantt es una herramienta de gestión tradicional (Waterfall) incompatible con la naturaleza iterativa e incremental de Scrum, donde los plazos se adaptan al aprendizaje del equipo.' }
+  ]
+},
+
+// ─────────────────────────────────────────────────────────────────────
+// SECCIÓN 5: SISTEMAS DE SOPORTE A LA DECISIÓN (DSS)
+// ─────────────────────────────────────────────────────────────────────
+{ id:4, title:'Sistemas de Soporte Decisional', icon:'📊', color:'orange', type:'dragdrop',
+  desc:'DSS · Dashboard · KPIs · OLAP · ETL — completa los conceptos del caso DistribuiMax',
+  bankWords:['OLAP','ETL','KPI','dashboard','DSS'],
+  questions:[
+    { before:'El gerente de DistribuiMax necesita un sistema que le ayude a tomar decisiones estratégicas analizando datos históricos de ventas e inventario. Este tipo de sistema se denomina', after:', cuyas siglas en inglés significan Decision Support System — diseñado para apoyar decisiones complejas y no estructuradas mediante análisis de datos.',
+      correct:'DSS', just:'DSS (Decision Support System / Sistema de Soporte a la Decisión) es un SI interactivo que combina datos, modelos analíticos e interfaces visuales para asistir la toma de decisiones. Va más allá del registro transaccional (OLTP): su objetivo es convertir datos operativos en información para decisiones gerenciales.' },
+    { before:'Para que el gerente de DistribuiMax pueda ver en una sola pantalla los indicadores más importantes del negocio — ventas del día, stock crítico, top 5 productos y estado de entregas — se necesita un', after:' que consolida visualmente los KPIs más relevantes para la toma de decisiones en tiempo real.',
+      correct:'dashboard', just:'Un dashboard (tablero de control) es una interfaz visual que consolida los indicadores clave del negocio en una sola pantalla. Traduce datos complejos en visualizaciones comprensibles (gráficos, velocímetros, semáforos). Herramientas: Power BI, Chart.js, D3.js, Tableau, Google Data Studio.' },
+    { before:'El número de ventas diarias, el margen de ganancia por producto y el índice de rotación de inventario son ejemplos de', after:' — indicadores clave de rendimiento que permiten a DistribuiMax medir objetivamente el desempeño del negocio frente a sus metas.',
+      correct:'KPI', just:'KPI (Key Performance Indicator) es una métrica cuantificable que mide el desempeño en relación a objetivos estratégicos. Para DistribuiMax: ventas/día, margen bruto, rotación de inventario, tasa de devoluciones. Los KPIs bien definidos son la base del dashboard decisional y permiten gestión por objetivos.' },
+    { before:'El proceso de extraer datos de ventas de DistribuiMax, transformarlos (limpiar, convertir, unificar formatos) y cargarlos en el almacén de datos analítico se denomina proceso', after:', siglas de Extract, Transform and Load — fundamental para consolidar datos de múltiples fuentes operacionales en un repositorio analítico.',
+      correct:'ETL', just:'ETL (Extract, Transform, Load) es el proceso de integración de datos: 1) Extraer de fuentes (BD operacional, hojas Excel), 2) Transformar (limpiar, unificar, enriquecer), 3) Cargar en el destino (Data Warehouse, Data Mart). Es el cimiento del análisis histórico en sistemas DSS.' },
+    { before:'El gerente de DistribuiMax quiere analizar las ventas desde múltiples perspectivas: por producto, por ciudad, por mes y por vendedor, navegando entre distintos niveles de detalle. Esta capacidad de análisis multidimensional se llama', after:', tecnología que permite explorar datos en cubos con dimensiones (tiempo, geografía, producto) para análisis interactivo desde distintos ángulos.',
+      correct:'OLAP', just:'OLAP (Online Analytical Processing) permite análisis multidimensional: drill-down (más detalle), roll-up (más agregación), slice (filtrar una dimensión), dice (cruzar múltiples dimensiones). Complementa a OLTP (transaccional). Para DistribuiMax: ventas × mes × ciudad × producto en un cubo analítico.' }
+  ]
+},
+
+// ─────────────────────────────────────────────────────────────────────
+// SECCIÓN 6: INTEGRACIÓN — UML + SCRUM + SI
+// ─────────────────────────────────────────────────────────────────────
+{ id:5, title:'Integración UML + Scrum + SI', icon:'🏗️', color:'blue', type:'multiple',
+  desc:'Aplicación integrada al proyecto DistribuiMax — conexión entre modelado, ágil y sistemas',
+  questions:[
+    { text:'El equipo Scrum de DistribuiMax está en el Sprint Planning del Sprint 1. ¿En qué momento del proceso Scrum se usan los diagramas UML de Casos de Uso y Clases?',
+      opts:['Los diagramas UML solo se crean al final del proyecto como documentación del sistema terminado','Durante la fase de diseño, antes del Sprint Planning, el PO los usa para elicitar y clarificar requerimientos; el equipo los refina durante el refinamiento del backlog y la planificación del sprint','Los diagramas UML son exclusivos de metodologías Waterfall y no tienen lugar en proyectos Scrum'],
+      correct:1, just:'En equipos Scrum, los modelos UML se usan como herramientas de comunicación y clarificación: el PO los usa para elicitar requerimientos, el equipo los refina en el Backlog Refinement y los usa durante el Sprint Planning para entender el alcance técnico. Scrum no prohíbe UML, sino el diseño especulativo excesivo (Big Design Up Front).' },
+    { text:'DistribuiMax tiene tres módulos: Ventas, Inventario y Reportes. El Diagrama de Despliegue muestra que estos módulos están en un servidor Apache + MySQL en la nube. ¿Qué diagrama UML complementa esto mostrando cómo se comunican los módulos entre sí mediante interfaces?',
+      opts:['Diagrama de Componentes: muestra los módulos de software (componentes), sus interfaces proporcionadas/requeridas y las dependencias entre ellos','Diagrama de Objetos: muestra instancias concretas de clases en un momento específico de ejecución','Diagrama de Casos de Uso: muestra las interacciones de los actores con las funcionalidades del sistema'],
+      correct:0, just:'El Diagrama de Componentes muestra la arquitectura de software: qué módulos existen, qué interfaces exponen (<<provided>>) y qué interfaces requieren (<<required>>) de otros módulos. Complementa al de Despliegue (física) con la vista lógica de componentes. Juntos dan la visión arquitectónica completa.' },
+    { text:'El Product Owner de DistribuiMax quiere priorizar el Product Backlog. ¿Cuál es el criterio principal de priorización en Scrum?',
+      opts:['Priorizar por complejidad técnica: las funcionalidades más difíciles de implementar van primero para reducir el riesgo técnico','Priorizar por valor de negocio: las HU con mayor impacto en los objetivos de DistribuiMax van primero, considerando también riesgo y dependencias','Priorizar alfabéticamente por nombre de la funcionalidad para mantener consistencia y facilitar la búsqueda'],
+      correct:1, just:'El Product Backlog se ordena principalmente por valor de negocio (impacto en los objetivos de la organización), ajustado por riesgo, dependencias y coste de oportunidad. El PO es el responsable de este ordenamiento. La complejidad técnica es un factor secundario que el Development Team considera al estimar con Story Points.' },
+    { text:'En la Sprint Review del Sprint 2 de DistribuiMax, el equipo muestra el módulo de Inventario funcionando. El gerente solicita agregar un campo "fecha_vencimiento" a los productos. ¿Cuál es la acción correcta según Scrum?',
+      opts:['Implementar el cambio de inmediato durante la Sprint Review para demostrar agilidad y respuesta al cliente','El Scrum Master detiene la reunión y agrega el cambio como nueva Historia de Usuario al Product Backlog para que el PO la priorice en el siguiente sprint','El Development Team rechaza el cambio porque ya está cerrado el Sprint y no se puede modificar nada'],
+      correct:1, just:'En la Sprint Review, el feedback se captura como nuevos ítems del Product Backlog — no se implementa en caliente. El PO evalúa el valor y lo prioriza. Implementar durante la revisión viola el cierre del sprint. Rechazar el feedback contradice el principio ágil de inspección y adaptación. La acción correcta es: registrar, priorizar y planificar.' },
+    { text:'Para el Sistema de Información de DistribuiMax, el equipo debe diseñar la base de datos relacional. ¿Cuál es el orden correcto de pasos de diseño según las mejores prácticas?',
+      opts:['1) Crear las tablas directamente en MySQL → 2) Definir los atributos → 3) Agregar las llaves primarias al final','1) Identificar entidades y relaciones (Modelo Conceptual/ER) → 2) Normalizar hasta 3FN (Modelo Lógico) → 3) Crear tablas con tipos de datos y FK en el SGBD (Modelo Físico)','1) Escribir consultas SQL → 2) Crear tablas para que las consultas funcionen → 3) Definir relaciones si es necesario'],
+      correct:1, just:'El diseño de BD sigue tres niveles: Conceptual (Diagrama ER: entidades, relaciones, cardinalidades), Lógico (tablas normalizadas: 1FN, 2FN, 3FN, llaves primarias y foráneas) y Físico (implementación en el SGBD: tipos de datos, índices, constraints). Este orden garantiza un diseño coherente, normalizado y eficiente.' }
+  ]
+}
+
+];
+
+// =====================================================================
+// MOTOR DEL EXAMEN (sin cambios funcionales respecto al original)
+// =====================================================================
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function buildActiveSection(sec) {
+  const s = JSON.parse(JSON.stringify(sec));
+  s.questions = shuffle(s.questions);
+  if (s.type === 'multiple') {
+    s.questions = s.questions.map(q => {
+      const indexed = q.opts.map((opt, i) => ({ opt, i }));
+      const sh = shuffle(indexed);
+      const newCorrect = sh.findIndex(x => x.i === q.correct);
+      return { ...q, opts: sh.map(x => x.opt), correct: newCorrect };
+    });
+  } else if (s.type === 'multiselect') {
+    s.questions = s.questions.map(q => {
+      const indexed = q.opts.map((opt, i) => ({ opt, i }));
+      const sh = shuffle(indexed);
+      const correctSet = new Set(q.correct);
+      const newCorrect = sh.reduce((acc, x, ni) => { if (correctSet.has(x.i)) acc.push(ni); return acc; }, []);
+      return { ...q, opts: sh.map(x => x.opt), correct: newCorrect };
+    });
+  } else if (s.type === 'dragdrop') {
+    s.bankWords = shuffle(s.bankWords);
+  }
+  return s;
+}
+
+let ACTIVE_SECTIONS = [];
+
+const CLRS = {
+  blue:  {tab:'#007AFF', badge:'bg-blue-100 text-blue-700'},
+  purple:{tab:'#AF52DE', badge:'bg-purple-100 text-purple-700'},
+  green: {tab:'#34C759', badge:'bg-green-100 text-green-700'},
+  orange:{tab:'#FF9500', badge:'bg-orange-100 text-orange-700'},
+  teal:  {tab:'#028090', badge:'bg-cyan-100 text-cyan-700'},
+};
+
+let state = {
+  screen: 'intake', student: null, current: 0, answers: null,
+  submitted: false, seconds: 60*60, timerInterval: null,
+  selectedChip: null, consent: false,
+};
+
+function formatDateTimeLocal(date) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function formatDateTimeForDisplay(value) {
+  const date = value ? new Date(value) : new Date();
+  return date.toLocaleString('es-BO', {dateStyle:'full', timeStyle:'short'});
+}
+
+function checkIntake() {
+  const n = document.getElementById('inp-nombre').value.trim();
+  const c = document.getElementById('inp-codigo').value.trim();
+  const e = document.getElementById('inp-email').value.trim();
+  const f = document.getElementById('inp-fecha').value;
+  const consentInput = document.getElementById('inp-consent');
+  state.consent = consentInput ? consentInput.checked : state.consent;
+  const ok = n && c && e && f && state.consent;
+  const btn = document.getElementById('btn-start');
+  if (ok) {
+    btn.disabled = false;
+    btn.className = 'w-full py-4 rounded-2xl font-bold text-base text-white transition-all hover:opacity-90 active:scale-95 shadow-md cursor-pointer';
+    btn.style.background = '#028090';
+    btn.textContent = 'Comenzar Diagnóstico →';
+  } else {
+    btn.disabled = true;
+    btn.className = 'w-full py-4 rounded-2xl font-bold text-base bg-gray-200 text-gray-400 transition-all cursor-not-allowed';
+    btn.style.background = '';
+    btn.textContent = 'Completar todos los campos para continuar';
+  }
+}
+
+function toggleConsent(checked) {
+  state.consent = typeof checked === 'boolean' ? checked : !state.consent;
+  const input = document.getElementById('inp-consent');
+  if (input) input.checked = state.consent;
+  checkIntake();
+}
+
+function initializeIntakeScreen() {
+  document.getElementById('inp-fecha').value = formatDateTimeLocal(new Date());
+  checkIntake();
+}
+
+function startExam() {
+  const n = document.getElementById('inp-nombre').value.trim();
+  const c = document.getElementById('inp-codigo').value.trim();
+  const e = document.getElementById('inp-email').value.trim();
+  const f = document.getElementById('inp-fecha').value;
+  if (!n||!c||!e||!f||!state.consent) return;
+  state.student = { nombre:n, codigo:c, email:e, startTime: formatDateTimeForDisplay(f) };
+  ACTIVE_SECTIONS = shuffle(SECTIONS).map(buildActiveSection);
+  state.answers = ACTIVE_SECTIONS.map(sec => {
+    if (sec.type === 'multiselect') return Array(sec.questions.length).fill(null).map(() => []);
+    return Array(sec.questions.length).fill(null);
+  });
+  state._scrollToTop=true;
+  document.getElementById('hd-student').textContent = `${n} · ${c}`;
+  document.getElementById('intake-screen').style.display = 'none';
+  document.getElementById('app-shell').style.display = '';
+  startTimer();
+  render();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initializeIntakeScreen);
+} else { initializeIntakeScreen(); }
+
+function startTimer() {
+  state.timerInterval = setInterval(()=>{
+    state.seconds--;
+    const m = String(Math.floor(state.seconds/60)).padStart(2,'0');
+    const s = String(state.seconds%60).padStart(2,'0');
+    const el = document.getElementById('timer');
+    if (el) { el.textContent=`${m}:${s}`; if(state.seconds<=300) el.classList.add('text-ios-red','font-black'); }
+    if (state.seconds<=0){ clearInterval(state.timerInterval); confirmSubmit(true); }
+  },1000);
+}
+
+function countAnswered(){
+  let n=0;
+  ACTIVE_SECTIONS.forEach((sec,si)=>{
+    sec.questions.forEach((_,qi)=>{
+      const a=state.answers[si][qi];
+      if(sec.type==='multiselect') { if(a&&a.length>0) n++; }
+      else if(a!==null) n++;
+    });
+  });
+  return n;
+}
+
+function updateProgress(){
+  const ans=countAnswered();
+  document.getElementById('progress-bar').style.width=(ans/30*100)+'%';
+  document.getElementById('prog-pct').textContent=`${ans} / 30`;
+  document.getElementById('prog-label').textContent=`Sección ${state.current+1} de 6`;
+}
+
+function updateTabs(){
+  ACTIVE_SECTIONS.forEach((sec,i)=>{
+    const tab=document.getElementById(`tab-${i}`);
+    if(!tab) return;
+    tab.textContent = `${sec.icon} ${sec.title.split(' ')[0]}`;
+    tab.className='stab';
+    if(i===state.current){
+      tab.classList.add('active');
+      tab.style.background=CLRS[sec.color].tab;
+      tab.style.borderColor=CLRS[sec.color].tab;
+    } else {
+      tab.style.background=''; tab.style.borderColor='';
+      const a=state.answers[i];
+      const done = sec.type==='multiselect' ? a.some(x=>x&&x.length>0) : a.some(x=>x!==null);
+      if(done) tab.classList.add('done');
+    }
+  });
+}
+
+function render(){ updateTabs(); updateProgress(); updateNavButtons(); renderSection(state.current); }
+
+function updateNavButtons(){
+  const prev=document.getElementById('btn-prev');
+  const next=document.getElementById('btn-next');
+  const sub=document.getElementById('btn-submit');
+  if(prev) prev.disabled=state.current===0;
+  if(next&&sub){
+    if(state.current===ACTIVE_SECTIONS.length-1){ next.style.display='none'; sub.style.display=''; }
+    else { next.style.display=''; sub.style.display='none'; }
+  }
+}
+
+function renderSection(idx){
+  const sec=ACTIVE_SECTIONS[idx];
+  const col=CLRS[sec.color];
+  const main=document.getElementById('main-content');
+  let h=`<div class="section-in"><div class="card p-5 mb-5"><div class="flex items-start gap-3"><span class="text-3xl">${sec.icon}</span><div><div class="flex items-center gap-2 mb-1 flex-wrap"><h2 class="text-xl font-bold text-gray-900">${sec.title}</h2><span class="text-xs px-2 py-0.5 rounded-full font-semibold ${col.badge}">${sec.type==='multiple'?'Opción múltiple (1 correcta)':sec.type==='multiselect'?'Selección múltiple (2+ correctas)':sec.type==='truefalse'?'Verdadero / Falso':'Completar párrafos'}</span></div><p class="text-xs text-ios-second">${sec.desc}</p></div></div></div>`;
+  if(sec.type==='multiple') h+=renderMultiple(sec,idx,col);
+  else if(sec.type==='multiselect') h+=renderMultiSelect(sec,idx,col);
+  else if(sec.type==='truefalse') h+=renderTrueFalse(sec,idx,col);
+  else h+=renderDragDrop(sec,idx,col);
+  h+=`</div>`;
+  main.innerHTML=h;
+  if(state._scrollToTop){ state._scrollToTop=false; window.scrollTo({top:0, behavior:'smooth'}); }
+  if(sec.type==='dragdrop') initDragDrop(idx);
+}
+
+function renderMultiple(sec,si,col){
+  let h='<div class="space-y-4">';
+  sec.questions.forEach((q,qi)=>{
+    const ans=state.answers[si][qi]; const sub=state.submitted;
+    h+=`<div class="card p-5"><div class="flex gap-3 mb-4"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${col.badge}">${qi+1}</span><p class="text-gray-800 font-medium leading-snug text-sm">${q.text}</p></div><div class="space-y-2">`;
+    q.opts.forEach((opt,oi)=>{
+      let cls='opt p-3 flex items-start gap-3';
+      let circleStyle='width:20px;height:20px;border-radius:99px;border:2px solid #D1D5DB;flex-shrink:0;margin-top:2px';
+      let circleInner='';
+      if(!sub&&ans===oi){ cls+=' sel'; circleStyle='width:20px;height:20px;border-radius:99px;border:2px solid #028090;background:#028090;flex-shrink:0;margin-top:2px;display:flex;align-items:center;justify-content:center'; circleInner='<span style="width:8px;height:8px;background:#fff;border-radius:99px;display:block"></span>'; }
+      if(sub&&oi===q.correct){ cls+=' ok'; circleStyle='width:20px;height:20px;border-radius:99px;background:#34C759;flex-shrink:0;margin-top:2px;display:flex;align-items:center;justify-content:center'; circleInner='<span style="color:#fff;font-size:11px;font-weight:bold">✓</span>'; }
+      if(sub&&ans===oi&&oi!==q.correct){ cls+=' fail'; circleStyle='width:20px;height:20px;border-radius:99px;background:#FF3B30;flex-shrink:0;margin-top:2px;display:flex;align-items:center;justify-content:center'; circleInner='<span style="color:#fff;font-size:11px;font-weight:bold">✗</span>'; }
+      const icon=`<span class="opt-circle" style="${circleStyle}">${circleInner}</span>`;
+      h+=`<div class="${cls}" onclick="${sub?'':'selectSingle('+si+','+qi+','+oi+')'}">${icon}<span class="text-sm text-gray-800">${opt}</span></div>`;
+    });
+    if(sub) h+=`<div class="mt-3 p-3 rounded-xl text-xs leading-relaxed ${ans===q.correct?'bg-green-50 text-green-800':'bg-red-50 text-red-800'}"><span class="font-bold">${ans===q.correct?'✓ Correcto':'✗ Incorrecto — la respuesta era: "'+q.opts[q.correct]+'"'}</span><span class="block mt-1 opacity-80">💡 ${q.just}</span></div>`;
+    h+=`</div></div>`;
+  });
+  return h+'</div>';
+}
+
+function selectSingle(si,qi,oi){
+  if(state.submitted) return;
+  state.answers[si][qi]=oi;
+  updateProgress();
+  renderSection(state.current);
+}
+
+function renderMultiSelect(sec,si,col){
+  let h=`<div class="space-y-4"><div class="flex items-center gap-2 px-1"><span class="w-5 h-5 rounded bg-purple-100 flex items-center justify-center text-purple-700 text-xs flex-shrink-0">☑</span><p class="text-xs text-ios-second">Selecciona <strong>todas</strong> las opciones correctas. Solo obtienes el punto si marcas exactamente las correctas.</p></div>`;
+  sec.questions.forEach((q,qi)=>{
+    const sel=state.answers[si][qi]||[]; const sub=state.submitted;
+    const correct=new Set(q.correct);
+    const allOk = sel.length===q.correct.length && q.correct.every(c=>sel.includes(c));
+    h+=`<div class="card p-5"><div class="flex gap-3 mb-4"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${col.badge}">${qi+1}</span><p class="text-gray-800 font-medium leading-snug text-sm">${q.text}</p></div><div class="space-y-2">`;
+    q.opts.forEach((opt,oi)=>{
+      const isSelected=sel.includes(oi);
+      const isCorrect=correct.has(oi);
+      let cls='opt p-3 flex items-start gap-3';
+      let boxCls='cb-box mt-0.5';
+      let boxInner='';
+      if(!sub){
+        if(isSelected){ cls+=' sel'; boxCls+=' checked'; boxInner='<svg width="10" height="8" viewBox="0 0 10 8"><path d="M1 4L3.5 6.5L9 1" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
+      } else {
+        if(isSelected&&isCorrect)  { cls+=' ok';     boxCls+=' ok-check';     boxInner='<svg width="10" height="8" viewBox="0 0 10 8"><path d="M1 4L3.5 6.5L9 1" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
+        if(isSelected&&!isCorrect) { cls+=' fail';   boxCls+=' fail-check';   boxInner='<span style="color:white;font-size:10px;font-weight:bold">✗</span>'; }
+        if(!isSelected&&isCorrect) { cls+=' missed'; boxCls+=' missed-check'; boxInner='<span style="color:white;font-size:10px;font-weight:bold">!</span>'; }
+      }
+      h+=`<div class="${cls}" onclick="${sub?'':'toggleMulti('+si+','+qi+','+oi+')'}" ><span class="${boxCls}">${boxInner}</span><span class="text-sm text-gray-800">${opt}</span></div>`;
+    });
+    if(sub){
+      h+=`<div class="mt-3 p-3 rounded-xl text-xs leading-relaxed ${allOk?'bg-green-50 text-green-800':'bg-red-50 text-red-800'}"><span class="font-bold">${allOk?'✓ Todas las correctas seleccionadas':'✗ Selección incorrecta o incompleta'}</span><span class="block mt-1 opacity-80">💡 ${q.just}</span></div>`;
+    } else {
+      h+=`<p class="text-xs text-ios-second mt-2 pl-1">Seleccionadas: ${sel.length} de ${q.correct.length} necesarias</p>`;
+    }
+    h+=`</div></div>`;
+  });
+  return h+'</div>';
+}
+
+function toggleMulti(si,qi,oi){
+  if(state.submitted) return;
+  const arr=state.answers[si][qi]||[];
+  const idx=arr.indexOf(oi);
+  if(idx>=0) arr.splice(idx,1); else arr.push(oi);
+  state.answers[si][qi]=arr;
+  updateProgress();
+  renderSection(state.current);
+}
+
+function renderTrueFalse(sec,si,col){
+  let h='<div class="space-y-4">';
+  sec.questions.forEach((q,qi)=>{
+    const ans=state.answers[si][qi]; const sub=state.submitted;
+    let tCls='tf flex-1', fCls='tf flex-1';
+    if(!sub){ if(ans===true) tCls+=' sel-true'; if(ans===false) fCls+=' sel-false'; }
+    else {
+      if(q.correct===true)  tCls+=' ok'; else tCls+=(ans===true?' fail':'');
+      if(q.correct===false) fCls+=' ok'; else fCls+=(ans===false?' fail':'');
+    }
+    h+=`<div class="card p-5"><div class="flex gap-3 mb-4"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${col.badge}">${qi+1}</span><p class="text-gray-800 font-medium leading-snug text-sm">${q.text}</p></div><div class="flex gap-3"><div class="${tCls}" onclick="${sub?'':'selectTF('+si+','+qi+',true)'}">✓ Verdadero</div><div class="${fCls}" onclick="${sub?'':'selectTF('+si+','+qi+',false)'}">✗ Falso</div></div>`;
+    if(sub){ const ok=ans===q.correct;
+      h+=`<div class="mt-3 p-3 rounded-xl text-xs leading-relaxed ${ok?'bg-green-50 text-green-800':'bg-red-50 text-red-800'}"><span class="font-bold">${ok?'✓ Correcto':'✗ La respuesta es '+(q.correct?'Verdadero':'Falso')}</span><span class="block mt-1 opacity-80">💡 ${q.just}</span></div>`;
+    }
+    h+=`</div>`;
+  });
+  return h+'</div>';
+}
+
+function selectTF(si,qi,val){
+  if(state.submitted) return;
+  state.answers[si][qi]=val;
+  updateProgress();
+  renderSection(state.current);
+}
+
+function renderDragDrop(sec,si,col){
+  const used=state.answers[si].filter(a=>a!==null);
+  const hasActive = !!state.selectedChip;
+  let bank=`<div id="word-bank-sticky" class="card p-4 mb-4" style="position:sticky;top:140px;z-index:30;box-shadow:0 4px 20px rgba(0,0,0,.13);transition:box-shadow .2s ease"><div class="flex items-center justify-between mb-2 gap-2"><p class="text-xs font-semibold text-ios-second uppercase tracking-wide">Banco de conceptos</p>${hasActive?`<span class="text-xs font-semibold animate-pulse" style="color:#028090">Desplázate y toca el espacio en blanco</span>`:`<span class="text-xs text-ios-second">Toca un concepto para seleccionarlo</span>`}</div><div class="flex flex-wrap gap-2">`;
+  sec.bankWords.forEach(w=>{
+    const isUsed   = used.includes(w);
+    const isActive = state.selectedChip===w;
+    let cls='chip';
+    if(isUsed)   cls+=' used';
+    if(isActive) cls+=' active';
+    bank+=`<span class="${cls}" onclick="chipClick('${w}')">${w}</span>`;
+  });
+  bank+=`</div></div>`;
+  let qs='<div class="space-y-4">';
+  sec.questions.forEach((q,qi)=>{
+    const placed=state.answers[si][qi]; const sub=state.submitted;
+    let bCls='blank', bTxt=placed||'toca aquí';
+    if(placed) bCls+=' ready';
+    if(sub&&placed){ bCls=placed===q.correct?'blank ok':'blank fail'; }
+    qs+=`<div class="card p-5"><div class="flex gap-3 mb-3"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${col.badge}">${qi+1}</span><p class="text-xs font-semibold text-ios-second uppercase tracking-wide mt-1.5">Completa el enunciado</p></div><p class="text-gray-800 text-sm leading-relaxed">${q.before}<span class="${bCls}" id="blank-${si}-${qi}" onclick="blankClick(${si},${qi})">${bTxt}</span>${q.after}</p>`;
+    if(sub&&placed){ const ok=placed===q.correct;
+      qs+=`<div class="mt-3 p-3 rounded-xl text-xs leading-relaxed ${ok?'bg-green-50 text-green-800':'bg-red-50 text-red-800'}"><span class="font-bold">${ok?'✓ Correcto':'✗ El concepto correcto es: '+q.correct}</span><span class="block mt-1 opacity-80">💡 ${q.just}</span></div>`;
+    }
+    qs+=`</div>`;
+  });
+  return bank+qs+'</div>';
+}
+
+function chipClick(w){
+  if(state.submitted) return;
+  const used=state.answers[state.current].filter(a=>a!==null);
+  if(used.includes(w)&&state.selectedChip!==w) return;
+  state.selectedChip=state.selectedChip===w?null:w;
+  renderSection(state.current); // no scrollToTop — preserve position
+}
+
+function blankClick(si,qi){
+  if(state.submitted||!state.selectedChip) return;
+  state.answers[si][qi]=state.selectedChip;
+  const blank=document.getElementById(`blank-${si}-${qi}`);
+  if(blank){ blank.textContent=state.selectedChip; blank.classList.add('ready'); }
+  state.selectedChip=null;
+  updateProgress();
+  renderSection(state.current); // no scrollToTop
+}
+
+function initDragDrop(idx){}
+function goSection(idx){ state._scrollToTop=true; state.current=idx; render(); }
+function prevSection(){ if(state.current>0){ state._scrollToTop=true; state.current--; render(); } }
+function nextSection(){ if(state.current<ACTIVE_SECTIONS.length-1){ state._scrollToTop=true; state.current++; render(); } }
+
+function confirmSubmit(auto=false){
+  if(!auto) if(!confirm('¿Deseas entregar tu diagnóstico? No podrás volver atrás.')) return;
+  clearInterval(state.timerInterval);
+  state.submitted=true;
+
+  const correct = ACTIVE_SECTIONS.reduce((sum, sec, si) => {
+    return sum + sec.questions.filter((q, qi) => {
+      const ans = state.answers[si][qi];
+      if (sec.type === 'multiselect') {
+        const ansSet = new Set(ans);
+        const corrSet = new Set(q.correct);
+        return ansSet.size === corrSet.size && [...corrSet].every(c => ansSet.has(c));
+      } else if (sec.type === 'truefalse' || sec.type === 'multiple' || sec.type === 'dragdrop') {
+        return ans === q.correct;
+      }
+      return false;
+    }).length;
+  }, 0);
+
+  const total = ACTIVE_SECTIONS.reduce((sum, s) => sum + s.questions.length, 0);
+  const pct = Math.round((correct / total) * 100);
+  const grade = (correct / total * 5).toFixed(1);
+
+  const ringEl = document.getElementById('score-ring');
+  if(pct>=80){ ringEl.style.borderColor='#34C759'; ringEl.style.color='#1A7A34'; }
+  else if(pct>=60){ ringEl.style.borderColor='#FF9500'; ringEl.style.color='#C67000'; }
+  else { ringEl.style.borderColor='#FF3B30'; ringEl.style.color='#C0392B'; }
+
+  document.getElementById('score-num').textContent = correct;
+  document.getElementById('score-label').textContent = pct + '% — ' + (pct>=80?'Excelente':pct>=60?'Bueno':pct>=40?'Regular':'Necesita refuerzo');
+  document.getElementById('score-sub').textContent = `${correct} de ${total} respuestas correctas · Nota: ${grade}/5`;
+  document.getElementById('res-nombre').textContent = state.student.nombre;
+  document.getElementById('res-codigo').textContent = state.student.codigo;
+  document.getElementById('res-grade').textContent = grade + '/5';
+
+  let breakdown = '';
+  ACTIVE_SECTIONS.forEach((sec, si) => {
+    const sectionCorrect = sec.questions.filter((q, qi) => {
+      const ans = state.answers[si][qi];
+      if (sec.type === 'multiselect') {
+        const ansSet = new Set(ans);
+        const corrSet = new Set(q.correct);
+        return ansSet.size === corrSet.size && [...corrSet].every(c => ansSet.has(c));
+      } else if (sec.type === 'truefalse' || sec.type === 'multiple' || sec.type === 'dragdrop') {
+        return ans === q.correct;
+      }
+    }).length;
+    const pctSec = Math.round((sectionCorrect / sec.questions.length) * 100);
+    breakdown += `<div class="p-3 rounded-lg bg-gray-50 flex justify-between items-center"><span><strong>${sec.icon} ${sec.title}</strong><br><span class="text-xs text-ios-second">${sectionCorrect}/${sec.questions.length} correctas</span></span><span class="text-lg font-bold ${pctSec>=75?'text-green-600':pctSec>=50?'text-orange-600':'text-red-600'}">${pctSec}%</span></div>`;
+  });
+  document.getElementById('breakdown').innerHTML = breakdown;
+
+  const insights = generateInsights(ACTIVE_SECTIONS, state.answers);
+  let insightsHtml = '';
+  insights.forEach((insight) => {
+    insightsHtml += `<div class="insight-card ${insight.level}"><div class="ic-title">${insight.topic}</div><div class="ic-text">${insight.recommendation}</div></div>`;
+  });
+  document.getElementById('insights-container').innerHTML = insightsHtml || '<p class="text-ios-second text-xs">Análisis en progreso...</p>';
+
+  document.getElementById('app-shell').style.display = 'none';
+  document.getElementById('results-overlay').style.display = '';
+  window.scrollTo({top:0});
+}
+
+function generateInsights(sections, answers) {
+  const insights = [];
+  const scoreBySection = sections.map((sec, si) => {
+    const correct = sec.questions.filter((q, qi) => {
+      const ans = answers[si][qi];
+      if (sec.type === 'multiselect') {
+        const ansSet = new Set(ans);
+        const corrSet = new Set(q.correct);
+        return ansSet.size === corrSet.size && [...corrSet].every(c => ansSet.has(c));
+      } else {
+        return ans === q.correct;
+      }
+    }).length;
+    return { section: sec.title, icon: sec.icon, score: (correct / sec.questions.length) * 100 };
+  });
+
+  scoreBySection.sort((a, b) => a.score - b.score);
+  scoreBySection.slice(0, 2).forEach(item => {
+    insights.push({
+      level: 'high',
+      topic: item.icon + ' ' + item.section,
+      recommendation: 'Requiere atención prioritaria en SIS-0321. Se trabajará con ejercicios prácticos del caso DistribuiMax y recursos teóricos específicos de UML/Scrum/BD.'
+    });
+  });
+  scoreBySection.slice(2, 4).forEach(item => {
+    insights.push({
+      level: 'medium',
+      topic: item.icon + ' ' + item.section,
+      recommendation: 'Área de mejora. Se recomienda profundizar con las lecturas del bloque correspondiente y aplicación práctica al caso integrador DistribuiMax.'
+    });
+  });
+  scoreBySection.slice(4).forEach(item => {
+    insights.push({
+      level: 'low',
+      topic: item.icon + ' ' + item.section,
+      recommendation: 'Buen dominio. Podrás liderar discusiones y apoyar a compañeros en este tema durante el semestre.'
+    });
+  });
+  return insights;
+}
+
+function downloadPDF() {
+  const correctBySection = ACTIVE_SECTIONS.map((sec, si) => {
+    const correct = sec.questions.filter((q, qi) => {
+      const ans = state.answers[si][qi];
+      if (sec.type === 'multiselect') {
+        const ansSet = new Set(ans);
+        const corrSet = new Set(q.correct);
+        return ansSet.size === corrSet.size && [...corrSet].every(c => ansSet.has(c));
+      } else {
+        return ans === q.correct;
+      }
+    }).length;
+    return Math.round((correct / sec.questions.length) * 100);
+  });
+
+  const scoreNum = parseInt(document.getElementById('score-num').textContent);
+  const scoreLabel = document.getElementById('score-label').textContent;
+  const insightsData = generateInsights(ACTIVE_SECTIONS, state.answers);
+
+  let html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Retroalimentacion SIS II</title>';
+  html += '<style>body{font-family:Arial,sans-serif;padding:30px;background:#f5f5f5;color:#333}';
+  html += '.container{max-width:900px;margin:0 auto;background:#fff;border-radius:12px;padding:30px;box-shadow:0 2px 10px rgba(0,0,0,.1)}';
+  html += '.header{text-align:center;margin-bottom:30px;border-bottom:3px solid #028090;padding-bottom:20px}';
+  html += '.header h1{margin:0;color:#333;font-size:26px}.header p{margin:5px 0;color:#666;font-size:13px}';
+  html += '.context-box{background:#E6F7F9;border:1px solid #A3DDE3;border-radius:8px;padding:12px 16px;margin:16px 0;font-size:12px;color:#015A64}';
+  html += '.context-box strong{display:block;margin-bottom:4px;font-size:13px}';
+  html += '.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:20px 0}';
+  html += '.info-box{padding:12px;background:#f9f9fb;border-radius:8px}';
+  html += '.info-box strong{color:#028090;display:block;font-size:11px;margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}';
+  html += '.score-section{text-align:center;margin:24px 0;padding:20px;background:linear-gradient(135deg,#028090,#015A64);border-radius:12px;color:#fff}';
+  html += '.score-number{font-size:48px;font-weight:bold;margin:8px 0}.score-label{font-size:15px;font-weight:600}';
+  html += '.chart-section{margin:28px 0}.chart-title{font-weight:700;color:#333;margin-bottom:12px;font-size:15px;border-bottom:1px solid #eee;padding-bottom:6px}';
+  html += '.chart-bars{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}';
+  html += '.bar-item{display:flex;flex-direction:column;align-items:center}';
+  html += '.bar{width:100%;height:120px;background:#E5E5EA;border-radius:8px 8px 0 0;position:relative}';
+  html += '.bar-fill{background:linear-gradient(180deg,#028090,#015A64);width:100%;border-radius:8px 8px 0 0;position:absolute;bottom:0;left:0}';
+  html += '.bar-pct{position:absolute;bottom:6px;width:100%;text-align:center;color:#1a1a1a;font-weight:700;font-size:12px;z-index:2}';
+  html += '.bar-label{font-size:18px;margin-top:6px;text-align:center}';
+  html += '.bar-name{font-size:9px;color:#555;text-align:center;margin-top:2px;line-height:1.2}';
+  html += '.insights-section{margin:28px 0}.insights-title{font-weight:700;color:#333;margin-bottom:12px;font-size:15px;border-bottom:1px solid #eee;padding-bottom:6px}';
+  html += '.insights-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}';
+  html += '.insight{padding:12px;border-left:4px solid;background:#f9f9fb;border-radius:6px}';
+  html += '.insight.high{border-left-color:#FF3B30;background:#FFF0EE}';
+  html += '.insight.medium{border-left-color:#FF9500;background:#FFF5E6}';
+  html += '.insight.low{border-left-color:#34C759;background:#E8F8EE}';
+  html += '.insight-title{font-weight:700;font-size:13px;margin-bottom:5px}';
+  html += '.insight.high .insight-title{color:#C0392B}.insight.medium .insight-title{color:#C67000}.insight.low .insight-title{color:#1A7A34}';
+  html += '.insight-text{font-size:11px;line-height:1.4}';
+  html += '.insight.high .insight-text{color:#6D2826}.insight.medium .insight-text{color:#6B3F00}.insight.low .insight-text{color:#0D5722}';
+  html += '.footer{text-align:center;margin-top:28px;padding-top:16px;border-top:1px solid #E5E5EA;font-size:11px;color:#666}';
+  html += '</style></head><body><div class="container">';
+  html += '<div class="header"><h1>Retroalimentacion — Diagnostico SIS-0321</h1>';
+  html += '<p>Sistemas de Informacion II &nbsp;·&nbsp; 7mo Semestre &nbsp;·&nbsp; UPDS 2025</p></div>';
+  html += '<div class="context-box"><strong>🏪 Caso Integrador: DistribuiMax S.R.L. — PYME Latinoamericana</strong>';
+  html += 'Sistema de informacion con UML, Scrum, base de datos relacional y soporte decisional.</div>';
+  html += '<div class="info-grid">';
+  html += '<div class="info-box"><strong>Estudiante</strong>' + state.student.nombre + '</div>';
+  html += '<div class="info-box"><strong>Codigo</strong>' + state.student.codigo + '</div>';
+  html += '<div class="info-box"><strong>Fecha</strong>' + new Date().toLocaleString('es-BO',{dateStyle:'long'}) + '</div>';
+  html += '<div class="info-box"><strong>Hora</strong>' + new Date().toLocaleString('es-BO',{timeStyle:'short'}) + '</div></div>';
+  html += '<div class="score-section"><div class="score-label">Resultado Final</div>';
+  html += '<div class="score-number">' + scoreNum + '<span style="font-size:22px;font-weight:400">/30</span></div>';
+  html += '<div class="score-label" style="font-size:13px;margin-top:6px;opacity:.9">' + scoreLabel + '</div></div>';
+  html += '<div class="chart-section"><div class="chart-title">Desempeño por Sección</div><div class="chart-bars">';
+  correctBySection.forEach((pct, i) => {
+    const shortName = ACTIVE_SECTIONS[i].title.split(' ').slice(0,2).join(' ');
+    html += '<div class="bar-item"><div class="bar"><div class="bar-fill" style="height:' + pct + '%"></div><span class="bar-pct">' + pct + '%</span></div>';
+    html += '<div class="bar-label">' + ACTIVE_SECTIONS[i].icon + '</div>';
+    html += '<div class="bar-name">' + shortName + '</div></div>';
+  });
+  html += '</div></div>';
+  html += '<div class="insights-section"><div class="insights-title">Analisis — Enfoque Personalizado SIS-0321</div><div class="insights-grid">';
+  insightsData.forEach(insight => {
+    html += '<div class="insight ' + insight.level + '"><div class="insight-title">' + insight.topic + '</div><div class="insight-text">' + insight.recommendation + '</div></div>';
+  });
+  html += '</div></div>';
+  html += '<div class="footer"><p>Documento generado automaticamente · Diagnostico de Sistemas de Informacion II — SIS-0321</p>';
+  html += '<p>M.Sc. Jimmy Nataniel Requena Llorentty &nbsp;·&nbsp; UPDS 2025</p></div>';
+  html += '</div><script>setTimeout(function(){window.print();},500);<\/script></body></html>';
+
+  const blob = new Blob([html], {type:'text/html;charset=utf-8'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'Retroalimentacion-SIS0321-' + state.student.codigo + '.html';
+  link.click();
+}
+</script>
+
+</body>
+</html>
